@@ -120,4 +120,28 @@ export const EXAMPLES: Example[] = [
     stdin: '7\n11\n42\n',
     code: '#include <stdio.h>\n\nint main(void) {\n  char line[32];\n  long sum = 0;\n  int count = 0;\n\n  while (fgets(line, sizeof line, stdin)) {\n    int value;\n    if (sscanf(line, "%d", &value) == 1) {\n      sum += value;\n      ++count;\n    }\n  }\n\n  printf("read %d numbers, sum %ld\\n", count, sum);\n}\n',
   },
+  {
+    id: 'ranges',
+    label: 'C++20 ranges',
+    language: 'cpp',
+    code: '#include <iostream>\n#include <ranges>\n#include <vector>\n\nint main() {\n  std::vector<int> nums{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};\n\n  auto squares_of_evens = nums\n      | std::views::filter([](int n) { return n % 2 == 0; })\n      | std::views::transform([](int n) { return n * n; });\n\n  for (int value : squares_of_evens) std::cout << value << \' \';\n  std::cout << \'\\n\';\n\n  std::cout << "first over 30: " << *std::ranges::find_if(squares_of_evens, [](int n) { return n > 30; }) << \'\\n\';\n}\n',
+  },
+  {
+    id: 'constexpr',
+    label: 'computed at compile time',
+    language: 'cpp',
+    code: '#include <iostream>\n\nconstexpr long long factorial(int n) {\n  long long out = 1;\n  for (int i = 2; i <= n; ++i) out *= i;\n  return out;\n}\n\nstatic_assert(factorial(6) == 720);\n\nint main() {\n  constexpr auto twenty = factorial(20);\n  std::cout << "20! = " << twenty << " — the compiler did this, not the run\\n";\n}\n',
+  },
+  {
+    id: 'pointers',
+    label: 'unique_ptr + shared_ptr',
+    language: 'cpp',
+    code: '#include <iostream>\n#include <memory>\n#include <string>\n\nclass Conn {\n  std::string name_;\n\n public:\n  explicit Conn(std::string name) : name_(std::move(name)) { std::cout << "open " << name_ << \'\\n\'; }\n  ~Conn() { std::cout << "close " << name_ << \'\\n\'; }\n  void use() const { std::cout << "using " << name_ << \'\\n\'; }\n};\n\nint main() {\n  auto shared = std::make_shared<Conn>("db");\n  {\n    auto alias = shared;\n    std::cout << "owners inside the block: " << shared.use_count() << \'\\n\';\n    shared->use();\n  }\n  std::cout << "owners after it ends: " << shared.use_count() << \'\\n\';\n  shared->use();\n  std::cout << "leaving main — the last owner goes, the Conn closes itself\\n";\n}\n',
+  },
+  {
+    id: 'c-variadic',
+    label: 'C: variadic args',
+    language: 'c',
+    code: '#include <stdarg.h>\n#include <stdio.h>\n\nstatic long sum_all(int count, ...) {\n  va_list args;\n  va_start(args, count);\n  long total = 0;\n  for (int i = 0; i < count; ++i) total += va_arg(args, int);\n  va_end(args);\n  return total;\n}\n\nint main(void) {\n  printf("%ld\\n", sum_all(3, 10, 20, 30));\n  printf("%ld\\n", sum_all(5, 1, 2, 3, 4, 5));\n  printf("%ld\\n", sum_all(0));\n}\n',
+  },
 ];
