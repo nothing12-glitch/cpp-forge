@@ -135,6 +135,7 @@ const helpButton = $<HTMLButtonElement>('help');
 const toastEl = $<HTMLElement>('toast');
 const docStats = $<HTMLElement>('doc-stats');
 const copyOutputButton = $<HTMLButtonElement>('copy-output');
+const pipeButton = $<HTMLButtonElement>('pipe-output');
 const inspectButton = $<HTMLButtonElement>('inspect');
 const fontMinus = $<HTMLButtonElement>('font-minus');
 const fontPlus = $<HTMLButtonElement>('font-plus');
@@ -464,6 +465,19 @@ function copyOutput() {
 function openShortcuts() {
   renderShortcuts();
   openSheet(shortcutsSheet);
+}
+
+/** One program's answer is often the next one's question: the last stdout becomes the input box. */
+function pipeOutputToStdin() {
+  if (!lastStdout.trim()) {
+    toast('there is no output to feed yet — press Run first');
+    return;
+  }
+  stdinBox.value = lastStdout;
+  toggleStdin(true);
+  toast('the last output is now the input — Run to feed it back');
+  play('copy');
+  persist();
 }
 
 /**
@@ -1232,6 +1246,7 @@ clearButton.addEventListener('click', clearConsole);
 $<HTMLButtonElement>('save-file').addEventListener('click', saveFile);
 shareButton.addEventListener('click', shareLink);
 copyOutputButton.addEventListener('click', copyOutput);
+pipeButton.addEventListener('click', pipeOutputToStdin);
 stdinToggle.addEventListener('click', () => toggleStdin());
 stdinBox.addEventListener('input', scheduleSave);
 window.addEventListener('pagehide', flushSave);
