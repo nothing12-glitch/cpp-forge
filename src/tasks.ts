@@ -233,6 +233,7 @@ export const TASKS: Task[] = [
 ];
 
 const SOLVED_KEY = 'cpp-forge.solved';
+const ATTEMPTS_STORE = 'cpp-forge.attempts';
 
 export const solvedIds = (): string[] => {
   try {
@@ -241,6 +242,23 @@ export const solvedIds = (): string[] => {
     return [];
   }
 };
+
+/** Failed tries counted per task on this device — 0 means untouched or solved and forgotten. */
+export function attemptCount(id: string): number {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(ATTEMPTS_STORE) ?? '{}');
+    const value = stored && typeof stored === 'object' ? (stored as Record<string, number>)[id] : 0;
+    return typeof value === 'number' && value > 0 ? value : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Wipe the board: what was solved and what was suffered, both live only on this device. */
+export function resetProgress(): void {
+  localStorage.removeItem(SOLVED_KEY);
+  localStorage.removeItem(ATTEMPTS_STORE);
+}
 
 export function markSolved(id: string): boolean {
   const solved = solvedIds();

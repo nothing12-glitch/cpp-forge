@@ -40,6 +40,7 @@ import { errorPosition, errorPositions, explainErrors } from './explain';
 import { cycleTheme, initDisplay, toggleFocus } from './display';
 import { isRunnable, LANGUAGES, languageInfo, detectLanguage } from './languages';
 import {
+  attemptCount,
   caseMatches,
   checkWord,
   diffOutput,
@@ -47,6 +48,7 @@ import {
   markSolved,
   nextUnsolvedTask,
   reasonWord,
+  resetProgress,
   shortLine,
   solvedIds,
   TASKS,
@@ -629,11 +631,42 @@ function renderTaskList() {
     const brief = document.createElement('span');
     brief.textContent = task.brief;
     const meta = document.createElement('code');
-    meta.textContent = `${task.language.toUpperCase()} · ${checkWord(task.cases.length)}`;
+    const tries = solved.includes(task.id) ? 0 : attemptCount(task.id);
+    meta.textContent = `${task.language.toUpperCase()} · ${checkWord(task.cases.length)}${tries ? ` · ${tries} ${tries === 1 ? 'try' : 'tries'}` : ''}`;
     card.append(title, brief, meta);
     card.addEventListener('click', () => startTask(task));
     taskList.appendChild(card);
   }
+  addResetButton();
+}
+
+let resetArmed = false;
+
+/** Clearing the board is one thing a visitor should not do by accident: it arms first, clears on the second press. */
+function addResetButton(): void {
+  const solvedOnDevice = solvedIds().length;
+  const suffered = TASKS.reduce((total, task) => total + (attemptCount(task.id) ? 1 : 0), 0);
+  if (!solvedOnDevice && !suffered) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'task-reset';
+  button.textContent = resetArmed ? 'press again — this clears every tick and try on this device' : 'start over';
+  button.addEventListener('click', () => {
+    if (!resetArmed) {
+      resetArmed = true;
+      button.textContent = 'press again — this clears every tick and try on this device';
+      window.setTimeout(() => {
+        resetArmed = false;
+        if (!taskSheet.hidden) renderTaskList();
+      }, 5000);
+      return;
+    }
+    resetArmed = false;
+    resetProgress();
+    renderTaskList();
+    toast(`the board is empty again — ${TASKS.length} open challenges`);
+  });
+  taskList.appendChild(button);
 }
 
 function startTask(task: Task) {
