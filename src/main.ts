@@ -29,7 +29,7 @@ import {
 import { tags as t } from '@lezer/highlight';
 
 import { EXAMPLES, type Example, type Language } from './examples';
-import { errorPosition, explainErrors } from './explain';
+import { errorPosition, errorPositions, explainErrors } from './explain';
 import { cycleTheme, initDisplay, toggleFocus } from './display';
 import { isRunnable, LANGUAGES, languageInfo, detectLanguage } from './languages';
 import {
@@ -253,6 +253,9 @@ function clearConsole() {
   lastStdout = '';
   hintsEl.hidden = true;
   hintsEl.textContent = '';
+  errorSpots = [];
+  errorCursor = 0;
+  stepEl = null;
   metricsEl.textContent = '';
   hideTaskDiff();
   hideCaseBoard();
@@ -270,6 +273,7 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl+Enter', 'compile and run'],
   ['Esc', 'stop the program, close an overlay'],
   ['Ctrl+F', 'find inside the buffer'],
+  ['F8', 'caret to the next error'],
   ['Ctrl+/', 'this list'],
   ['Ctrl+.', 'how it compiles'],
   ['Ctrl+M', 'memory lens'],
@@ -658,6 +662,8 @@ function reportExit(exitCode: number) {
 
 /** Plain words under the diagnostics, one card per kind of problem rather than one per run. */
 function showHints(text: string) {
+  errorSpots = errorPositions(text);
+  errorCursor = 0;
   const { groups, hidden } = explainErrors(text);
   hintsEl.textContent = '';
   if (!groups.length) {
@@ -693,7 +699,38 @@ function showHints(text: string) {
     more.textContent = `+ ${hidden} further ${hidden === 1 ? 'kind' : 'kinds'} of problem — clear these first, the rest usually fall with them`;
     hintsEl.appendChild(more);
   }
+  if (errorSpots.length > 1) hintsEl.appendChild(stepButton());
   hintsEl.hidden = false;
+}
+
+let errorSpots: Array<{ row: number; column: number }> = [];
+let errorCursor = 0;
+let stepEl: HTMLButtonElement | null = null;
+
+/** The card header of the stepper: which stop of the walk is coming next, not which was last made. */
+function stepLabel(): string {
+  const upcoming = (errorCursor % errorSpots.length) + 1;
+  return `caret to error ${upcoming} of ${errorSpots.length} · F8`;
+}
+
+function stepButton(): HTMLButtonElement {
+  if (!stepEl) {
+    stepEl = Object.assign(document.createElement('button'), { type: 'button', className: 'hint-step' });
+    stepEl.addEventListener('click', cycleError);
+  }
+  stepEl.textContent = stepLabel();
+  return stepEl;
+}
+
+/** F8 walks the errors in the order clang told them, wrapping when the list runs out. */
+function cycleError() {
+  if (!errorSpots.length) {
+    toast('no error on the board to walk — fix these and run again');
+    return;
+  }
+  jumpTo(errorSpots[errorCursor % errorSpots.length]);
+  errorCursor += 1;
+  if (stepEl && !stepEl.hidden) stepEl.textContent = stepLabel();
 }
 
 /** clang hands over an address and nothing else; this is the one click that turns it into a caret. */
@@ -1367,6 +1404,9 @@ window.addEventListener('keydown', (event) => {
   } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'l') {
     event.preventDefault();
     clearConsole();
+  } else if (event.key === 'F8') {
+    event.preventDefault();
+    cycleError();
   } else if (event.key === 'Escape') {
     if (anySheetOpen()) closeSheets();
     else if (busy) stop();

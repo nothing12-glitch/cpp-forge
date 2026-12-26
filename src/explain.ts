@@ -131,3 +131,22 @@ export function errorPosition(line: string): { row: number; column: number } | n
   const column = Number(found[2]);
   return row > 0 && column > 0 ? { row, column } : null;
 }
+
+/**
+ * Every place a diagnostic pointed at, in the order clang reported them, with repeats folded away —
+ * one caret step per real complaint rather than one per echo of it.
+ */
+export function errorPositions(text: string): Array<{ row: number; column: number }> {
+  const seen = new Set<string>();
+  const spots: Array<{ row: number; column: number }> = [];
+  for (const raw of text.split('\n')) {
+    if (!raw.includes('error:')) continue;
+    const at = errorPosition(raw.trim());
+    if (!at) continue;
+    const key = `${at.row}:${at.column}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    spots.push(at);
+  }
+  return spots;
+}
