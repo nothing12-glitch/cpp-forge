@@ -1734,3 +1734,59 @@ body::before {
   background: color-mix(in srgb, var(--muted) 10%, transparent);
   border-radius: 4px;
 }
+
+/* the find panel belongs to the editor, not to the browser — same glass, same mint */
+.editor .cm-panel.cm-search {
+  background: var(--deep-2);
+  color: var(--text);
+  border-top: 1px solid var(--line-soft);
+  font-family: inherit;
+  font-size: 12.5px;
+  padding: 8px 10px;
+}
+
+.editor .cm-panel.cm-search input,
+.editor .cm-panel.cm-search button {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  padding: 3px 7px;
+  font: inherit;
+}
+
+.editor .cm-panel.cm-search button {
+  cursor: pointer;
+}
+
+.editor .cm-panel.cm-search button:hover {
+  border-color: var(--mint);
+  color: var(--mint);
+}
+
+.editor .cm-panel.cm-search input:focus {
+  outline: none;
+  border-color: var(--mint);
+}
+
+.editor .cm-panel.cm-search br {
+  content: none;
+  display: none;
+}
+
+.editor .cm-panel.cm-search [name='close'] {
+  color: var(--muted);
+}
+
+.editor .cm-selectionMatch {
+  background: color-mix(in srgb, var(--mint) 22%, transparent);
+}
+
+.editor .cm-searchMatch {
+  background: color-mix(in srgb, var(--mint) 32%, transparent);
+  outline: 1px solid var(--mint);
+}
+
+.editor .cm-searchMatch.cm-searchMatch-selected {
+  background: color-mix(in srgb, var(--mint) 55%, transparent);
+}

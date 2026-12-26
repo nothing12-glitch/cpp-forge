@@ -13,6 +13,7 @@ import {
   syntaxHighlighting,
 } from '@codemirror/language';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
 import { EditorState } from '@codemirror/state';
 import {
   drawSelection,
@@ -216,11 +217,13 @@ function makeEditorState() {
       closeBrackets(),
       autocompletion(),
       cpp(),
+      search(),
+      highlightSelectionMatches(),
       syntaxHighlighting(forgeHighlight),
       EditorView.lineWrapping,
       forgeTheme,
       EditorView.updateListener.of(onEditorUpdate),
-      keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...completionKeymap, indentWithTab]),
+      keymap.of([...searchKeymap, ...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...completionKeymap, indentWithTab]),
     ],
   });
 }
@@ -265,6 +268,7 @@ function setStatus(state: string, label: string) {
 const SHORTCUTS: [string, string][] = [
   ['Ctrl+Enter', 'compile and run'],
   ['Esc', 'stop the program, close an overlay'],
+  ['Ctrl+F', 'find inside the buffer'],
   ['Ctrl+/', 'this list'],
   ['Ctrl+.', 'how it compiles'],
   ['Ctrl+M', 'memory lens'],
