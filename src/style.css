@@ -1922,6 +1922,7 @@ body::before {
 .is-focus #inspect,
 .is-focus #compare,
 .is-focus #memory,
+.is-focus #keep-run,
 .is-focus #share {
   display: none;
 }
@@ -2036,4 +2037,56 @@ body::before {
 .stdin-wipe:focus-visible {
   color: var(--err);
   border-color: var(--err);
+}
+
+/* a button holding a live state — a pin, an open panel — wears the mint that says "on" */
+#keep-run.is-pinned,
+#outline.is-open {
+  border-color: color-mix(in srgb, var(--mint) 55%, transparent);
+  color: var(--mint);
+}
+
+/* the glyph tells a type from a function before the name is read */
+.outline-row::before {
+  content: 'λ';
+  margin-right: 7px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.outline-row[data-kind='type']::before {
+  content: '▣';
+  color: var(--hot);
+}
+
+/* a verdict washes the whole row, not only the mark at its head */
+.custom-row.is-pass {
+  border-color: color-mix(in srgb, var(--mint) 28%, transparent);
+  background: color-mix(in srgb, var(--mint) 6%, transparent);
+}
+
+.custom-row.is-fail {
+  border-color: color-mix(in srgb, var(--err) 35%, transparent);
+  background: color-mix(in srgb, var(--err) 7%, transparent);
+}
+
+@media (max-width: 760px) {
+  .outline-panel {
+    grid-template-columns: 1fr 1fr;
+    max-height: 148px;
+  }
+
+  .custom-row,
+  .custom-text {
+    font-size: 12.5px;
+  }
+
+  .custom-del {
+    padding: 5px 11px;
+  }
+
+  .run-diff-release {
+    padding: 4px 10px;
+    font-size: 11px;
+  }
 }

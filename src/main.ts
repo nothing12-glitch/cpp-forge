@@ -225,7 +225,7 @@ function onEditorUpdate(update: ViewUpdate) {
     sparkAtCaret(update);
     scheduleDetection();
   }
-  if (outlineOpen) renderOutline();
+  if (outlineOpen) scheduleOutline();
 }
 
 /**
@@ -1042,6 +1042,10 @@ function finishChecks(task: Task, results: CaseResult[], custom: boolean): void 
     return;
   }
   const tries = noteFailure(task.id);
+  // The answer on screen just failed a hidden check, so whatever the visitor's own tests decided was
+  // about the previous program; their marks go blank with it.
+  lastCustomResults = null;
+  renderCustomList();
   endRun('fail', `${checkTitle(wrong.index, total)} · ${reasonWord(wrong.why)}`, false);
   showCaseBoard(task, results, wrong.index, tries);
   showCaseDiff(task, wrong, tries);
@@ -1079,7 +1083,14 @@ function finishCustomChecks(results: CaseResult[]): void {
 function forgetRunContext() {
   keptOutput = null;
   lastCustomResults = null;
+  syncKeepButton();
   renderCustomList();
+}
+
+/** While something is pinned the button admits it; otherwise the state hides inside variables. */
+function syncKeepButton(): void {
+  keepButton.classList.toggle('is-pinned', keptOutput !== null);
+  keepButton.textContent = keptOutput === null ? 'keep run' : 'run pinned';
 }
 
 /**
@@ -1094,6 +1105,7 @@ function keepOrCompare() {
   }
   if (keptOutput === null) {
     keptOutput = lastStdout;
+    syncKeepButton();
     toast('this run is pinned — press “keep run” again after the next one to compare');
     play('copy');
     return;
@@ -1121,6 +1133,7 @@ function renderRunDiff() {
   release.textContent = 'release the pinned run';
   release.addEventListener('click', () => {
     keptOutput = null;
+    syncKeepButton();
     hideRunDiff();
     toast('the pinned run is released');
   });
@@ -1203,15 +1216,23 @@ function renderCustomList(): void {
 
 // ---------- outline ----------
 
+let outlineTimer: number | undefined;
+
+/** Typing redraws the panel once the hand pauses, not on every keystroke that shifts a name. */
+function scheduleOutline(): void {
+  window.clearTimeout(outlineTimer);
+  outlineTimer = window.setTimeout(renderOutline, 250);
+}
+
 const OUTLINE_SKIP = new Set(['if', 'for', 'while', 'switch', 'return', 'else', 'do', 'catch', 'sizeof', 'case', 'delete', 'throw']);
 const CLASS_LINE = /^\s*(?:template\s*<[^>]*>\s*)?(class|struct)\s+([A-Za-z_]\w*)/;
 const FUNC_LINE =
   /^\s*(?:static\s+|inline\s+|constexpr\s+|consteval\s+|virtual\s+|explicit\s+)*(?:[A-Za-z_][\w:<>,*&\s]*?\s)?([A-Za-z_]\w*)\s*\([^();]*\)\s*(?:const\s*)?(?:noexcept\s*)?(?:->[^{]+)?\{\s*$/;
 
 /** Names that open a block are worth a door; the walk is line-based, so it never misreads indentation. */
-function outlineEntries(): Array<{ label: string; line: number }> {
+function outlineEntries(): Array<{ label: string; line: number; kind: 'type' | 'func' }> {
   const doc = editorView.state.doc;
-  const out: Array<{ label: string; line: number }> = [];
+  const out: Array<{ label: string; line: number; kind: 'type' | 'func' }> = [];
   const cap = Math.min(doc.lines, 4000);
   for (let n = 1; n <= cap && out.length < 60; n += 1) {
     const raw = doc.line(n).text;
@@ -1219,11 +1240,11 @@ function outlineEntries(): Array<{ label: string; line: number }> {
     if (!flat || flat.startsWith('//') || flat.startsWith('*')) continue;
     const cls = CLASS_LINE.exec(raw);
     if (cls) {
-      out.push({ label: `${cls[1]} ${cls[2]}`, line: n });
+      out.push({ label: `${cls[1]} ${cls[2]}`, line: n, kind: 'type' });
       continue;
     }
     const fn = FUNC_LINE.exec(raw);
-    if (fn && !OUTLINE_SKIP.has(fn[1])) out.push({ label: `${fn[1]}()`, line: n });
+    if (fn && !OUTLINE_SKIP.has(fn[1])) out.push({ label: `${fn[1]}()`, line: n, kind: 'func' });
   }
   return out;
 }
@@ -1242,6 +1263,7 @@ function renderOutline() {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'outline-row';
+    row.dataset.kind = entry.kind;
     const name = document.createElement('b');
     name.textContent = entry.label;
     const at = document.createElement('code');
@@ -1724,6 +1746,7 @@ stopButton.addEventListener('click', stop);
 initDisplay(skinButton, focusButton);
 syncSoundButton();
 syncTasksButton(solvedIds().length);
+syncKeepButton();
 soundButton.addEventListener('click', () => {
   setSoundEnabled(!soundEnabled());
   syncSoundButton();
@@ -1757,6 +1780,7 @@ outlineButton.addEventListener('click', () => {
   outlineOpen = !outlineOpen;
   outlinePanel.hidden = !outlineOpen;
   outlineButton.setAttribute('aria-expanded', String(outlineOpen));
+  outlineButton.classList.toggle('is-open', outlineOpen);
   if (outlineOpen) renderOutline();
 });
 stdinToggle.addEventListener('click', () => toggleStdin());
