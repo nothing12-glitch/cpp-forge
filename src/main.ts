@@ -619,6 +619,7 @@ function saveFile() {
 
 function renderTaskList() {
   const solved = solvedIds();
+  syncTasksButton(solved.length);
   taskList.textContent = '';
   const progress = document.createElement('p');
   progress.className = 'task-progress';
@@ -671,6 +672,11 @@ function addResetButton(): void {
     toast(`the board is empty again — ${TASKS.length} open challenges`);
   });
   taskList.appendChild(button);
+}
+
+/** The header button keeps the tally, so the board reports its state without being opened. */
+function syncTasksButton(solvedCount: number): void {
+  tasksButton.textContent = solvedCount ? `challenges ${solvedCount}/${TASKS.length}` : 'challenges';
 }
 
 function startTask(task: Task) {
@@ -1453,6 +1459,7 @@ runButton.addEventListener('click', run);
 stopButton.addEventListener('click', stop);
 initDisplay(skinButton, focusButton);
 syncSoundButton();
+syncTasksButton(solvedIds().length);
 soundButton.addEventListener('click', () => {
   setSoundEnabled(!soundEnabled());
   syncSoundButton();
