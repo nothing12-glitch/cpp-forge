@@ -338,6 +338,57 @@ export const checkWord = (count: number): string => `${count} ${count === 1 ? 'c
 export const reasonWord = (why: CaseResult['why']): string =>
   why === 'timeout' ? 'never stopped' : why === 'exit' ? 'crashed' : 'differs';
 
+/*
+ * The visitor's own tests: same shape as a built-in case, kept per task on this device. They never
+ * decide whether a task is solved — they only say whether the program survives the edge the reader
+ * distrusts most, the one the brief never showed.
+ */
+
+const CUSTOM_KEY = 'cpp-forge.custom';
+
+export interface CustomCase {
+  stdin: string;
+  expect: string;
+}
+
+export function customCases(taskId: string): CustomCase[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(CUSTOM_KEY) ?? '{}');
+    const list = stored && typeof stored === 'object' ? (stored as Record<string, unknown>)[taskId] : [];
+    if (!Array.isArray(list)) return [];
+    return list.filter((item): item is CustomCase => typeof item?.expect === 'string' && typeof item?.stdin === 'string');
+  } catch {
+    return [];
+  }
+}
+
+export function addCustomCase(taskId: string, item: CustomCase): void {
+  const store: Record<string, CustomCase[]> = (() => {
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem(CUSTOM_KEY) ?? '{}');
+      return stored && typeof stored === 'object' ? (stored as Record<string, CustomCase[]>) : {};
+    } catch {
+      return {};
+    }
+  })();
+  store[taskId] = [...customCases(taskId), item];
+  localStorage.setItem(CUSTOM_KEY, JSON.stringify(store));
+}
+
+export function removeCustomCase(taskId: string, index: number): void {
+  const store: Record<string, CustomCase[]> = (() => {
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem(CUSTOM_KEY) ?? '{}');
+      return stored && typeof stored === 'object' ? (stored as Record<string, CustomCase[]>) : {};
+    } catch {
+      return {};
+    }
+  })();
+  store[taskId] = customCases(taskId).filter((_, at) => at !== index);
+  if (!store[taskId].length) delete store[taskId];
+  localStorage.setItem(CUSTOM_KEY, JSON.stringify(store));
+}
+
 /** A line of console text folded short enough to sit in one row of the board. */
 export const shortLine = (text: string): string => {
   const flat = text.trim().replace(/\s+/g, ' ');

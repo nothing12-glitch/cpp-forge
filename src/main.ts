@@ -40,18 +40,22 @@ import { errorPosition, errorPositions, explainErrors } from './explain';
 import { cycleTheme, initDisplay, toggleFocus } from './display';
 import { isRunnable, LANGUAGES, languageInfo, detectLanguage } from './languages';
 import {
+  addCustomCase,
   attemptCount,
   caseMatches,
   checkWord,
+  customCases,
   diffOutput,
   firstDifference,
   markSolved,
   nextUnsolvedTask,
   reasonWord,
+  removeCustomCase,
   resetProgress,
   shortLine,
   solvedIds,
   TASKS,
+  type Case,
   type CaseResult,
   type DiffRow,
   type Task,
@@ -148,6 +152,11 @@ const toastEl = $<HTMLElement>('toast');
 const docStats = $<HTMLElement>('doc-stats');
 const copyOutputButton = $<HTMLButtonElement>('copy-output');
 const pipeButton = $<HTMLButtonElement>('pipe-output');
+const customCasesEl = $<HTMLElement>('custom-cases');
+const customListEl = $<HTMLElement>('custom-list');
+const customStdinBox = $<HTMLTextAreaElement>('custom-stdin');
+const customExpectBox = $<HTMLTextAreaElement>('custom-expect');
+const customAddButton = $<HTMLButtonElement>('custom-add');
 const inspectButton = $<HTMLButtonElement>('inspect');
 const fontMinus = $<HTMLButtonElement>('font-minus');
 const fontPlus = $<HTMLButtonElement>('font-plus');
@@ -165,8 +174,11 @@ const touchScreen = window.matchMedia('(pointer: coarse)');
 
 interface Pass {
   task: Task;
+  /** Built-in cases or the visitor's own tests, in the order they are about to run. */
+  items: Case[];
   index: number;
   results: CaseResult[];
+  custom: boolean;
 }
 
 let toastTimer: number | undefined;
@@ -175,6 +187,7 @@ let saveTimer: number | undefined;
 let fontIndex = Number(localStorage.getItem(FONT_KEY)) || 2;
 let activeTask: Task | null = null;
 let lastStdout = '';
+let lastCustomResults: CaseResult[] | null = null;
 let pass: Pass | null = null;
 let capturing = false;
 let capture = '';
@@ -691,6 +704,7 @@ function startTask(task: Task) {
   clearConsole();
   hideCaseBoard();
   hideTaskDiff();
+  forgetRunContext();
   taskFlag.hidden = false;
   taskFlag.innerHTML = '';
   const label = document.createElement('b');
@@ -739,7 +753,7 @@ function createWorker(): Worker {
 function onWorkerMessage(message: WorkerMessage) {
   switch (message.type) {
     case 'status': {
-      const label = capturing && pass ? `${checkTitle(pass.index, pass.task.cases.length)} · ` : '';
+      const label = capturing && pass ? `${caseTitle(pass, pass.index)} · ` : '';
       if (message.status === 'loading') setStatus('loading', `${label}downloading toolchain…`);
       if (message.status === 'busy') setStatus('compiling', `${label}compiling…`);
       if (message.status === 'ready') {
@@ -896,6 +910,11 @@ function jumpTo({ row, column }: { row: number; column: number }) {
 
 const checkTitle = (index: number, total: number): string => `check ${index + 1} of ${total}`;
 
+/** The quiet runs speak of checks or of your own tests, and the labels must not blur the two. */
+function caseTitle(p: Pass, index: number): string {
+  return p.custom ? `your test ${index + 1} of ${p.items.length}` : checkTitle(index, p.items.length);
+}
+
 /**
  * The run the visitor asked for ended cleanly, so the input in the box has just been tried: that is the
  * first check. When it agrees and the task has more inputs, the rest run one after another without
@@ -913,22 +932,22 @@ function checkTask(): boolean {
     why: 'wrong',
   };
   if (!first.ok || task.cases.length === 1) {
-    finishChecks(task, [first]);
+    finishChecks(task, [first], false);
     return true;
   }
-  pass = { task, index: 1, results: [first] };
+  pass = { task, items: task.cases, index: 1, results: [first], custom: false };
   verifyCase(pass, 1);
   return true;
 }
 
 /** One more check of the same task: the same buffer, a different input, nothing shown but the status. */
 function verifyCase(p: Pass, index: number): void {
-  const item = p.task.cases[index];
+  const item = p.items[index];
   capturing = true;
   capture = '';
   captureErr = '';
   armRunLimit();
-  setStatus('loading', `${checkTitle(index, p.task.cases.length)}…`);
+  setStatus('loading', `${caseTitle(p, index)}…`);
   worker ??= createWorker();
   const message: RunMessage = {
     type: 'run',
@@ -942,21 +961,21 @@ function verifyCase(p: Pass, index: number): void {
 
 /** A quiet run ended; record what it printed, then go on to the next input or close the pass. */
 function recordCase(p: Pass, exitCode: number): void {
-  const item = p.task.cases[p.index];
+  const item = p.items[p.index];
   capturing = false;
   const crashed = exitCode !== 0;
   const ok = !crashed && caseMatches(item, capture);
   const why: CaseResult['why'] = crashed ? 'exit' : 'wrong';
   p.results.push({ index: p.index, stdin: item.stdin ?? '', expect: item.expect, got: capture, ok, why });
-  writeLine('system', `${checkTitle(p.index, p.task.cases.length)}: ${ok ? 'agreed' : `no — ${reasonWord(why)}`}\n`);
+  writeLine('system', `${caseTitle(p, p.index)}: ${ok ? 'agreed' : `no — ${reasonWord(why)}`}\n`);
   if (crashed) {
     writeLine('stderr', captureErr);
-    finishChecks(p.task, p.results);
+    finishChecks(p.task, p.results, p.custom);
     return;
   }
   p.index += 1;
-  if (p.index < p.task.cases.length) verifyCase(p, p.index);
-  else finishChecks(p.task, p.results);
+  if (p.index < p.items.length) verifyCase(p, p.index);
+  else finishChecks(p.task, p.results, p.custom);
 }
 
 /** The program outlived its limit while a pass was running: the worker is gone, so the pass ends here. */
@@ -966,20 +985,23 @@ function timeoutPass(p: Pass): void {
   runDeadline = null;
   worker?.terminate();
   worker = null;
-  const item = p.task.cases[p.index];
+  const item = p.items[p.index];
   p.results.push({ index: p.index, stdin: item.stdin ?? '', expect: item.expect, got: capture, ok: false, why: 'timeout' });
-  writeLine('system', `${checkTitle(p.index, p.task.cases.length)} — still running after ${RUN_LIMIT_MS / 1000}s\n`);
-  finishChecks(p.task, p.results);
+  writeLine('system', `${caseTitle(p, p.index)} — still running after ${RUN_LIMIT_MS / 1000}s\n`);
+  finishChecks(p.task, p.results, p.custom);
 }
 
 /** Every check that got an answer is known; say what they say, once, together. */
-function finishChecks(task: Task, results: CaseResult[]): void {
+function finishChecks(task: Task, results: CaseResult[], custom: boolean): void {
   pass = null;
   capturing = false;
+  if (custom) {
+    finishCustomChecks(results);
+    return;
+  }
   const total = task.cases.length;
   const wrong = results.find((row) => !row.ok);
   if (!wrong) {
-    endRun('ok', 'done', false);
     hideTaskDiff();
     showCaseBoard(task, results, -1, 0);
     forgetFailures(task.id);
@@ -990,6 +1012,18 @@ function finishChecks(task: Task, results: CaseResult[]): void {
     play('ok');
     buzz(35);
     toast(firstTime ? `solved — ${task.title}, ${checkWord(total)} agreed` : `still correct — ${checkWord(total)} agreed`);
+    const customs: Case[] = customCases(task.id);
+    if (customs.length) {
+      // The tick is earned; the visitor's own tests run on top of it, quietly, and gate nothing.
+      writeLine('system', `built-in checks agreed — running your own ${checkWord(customs.length)} now\n`);
+      busy = true;
+      runButton.disabled = true;
+      stopButton.disabled = false;
+      pass = { task, items: customs, index: 0, results: [], custom: true };
+      verifyCase(pass, 0);
+      return;
+    }
+    endRun('ok', 'done', false);
     return;
   }
   const tries = noteFailure(task.id);
@@ -1000,6 +1034,80 @@ function finishChecks(task: Task, results: CaseResult[]): void {
   play('err');
   buzz([25, 45, 25]);
   toast(`${checkTitle(wrong.index, total)} says no — the board under the console lists every input it tried`);
+}
+
+/** The quiet pass over the visitor's own tests is over; say where each one landed, without touching the tick. */
+function finishCustomChecks(results: CaseResult[]): void {
+  lastCustomResults = results;
+  renderCustomList();
+  const wrong = results.find((row) => !row.ok);
+  if (!wrong) {
+    endRun('ok', 'your tests agreed', false);
+    writeLine('system', `your own tests: all ${checkWord(results.length)} agreed on top of the solved task\n`);
+    flash(customCasesEl, 'is-flash');
+    play('ok');
+    toast(`your tests agree — ${checkWord(results.length)} on top of the solved task`);
+    return;
+  }
+  endRun('fail', `your test ${wrong.index + 1} · ${reasonWord(wrong.why)}`, false);
+  const detail =
+    wrong.why === 'wrong'
+      ? `wanted “${shortLine(wrong.expect)}”, got “${shortLine(wrong.got)}”`
+      : reasonWord(wrong.why);
+  writeLine('system', `your test ${wrong.index + 1} of ${results.length} says no — ${detail}. The task itself is solved; this is the edge you distrusted.\n`);
+  flash(customCasesEl, 'is-shake', 600);
+  play('err');
+  toast(`your test ${wrong.index + 1} says no — the row in “your own tests” turned red`);
+}
+
+/** The buffer becomes a different program: the last verdicts on your own tests no longer apply. */
+function forgetRunContext() {
+  lastCustomResults = null;
+  renderCustomList();
+}
+
+/**
+ * The visitor's test list for the task on screen: what it asked for, what it decided last time, and a
+ * way to forget one. It lives as long as the task is the active one.
+ */
+function renderCustomList(): void {
+  const task = activeTask;
+  if (!task) {
+    customCasesEl.hidden = true;
+    return;
+  }
+  const items = customCases(task.id);
+  customListEl.textContent = '';
+  items.forEach((item, index) => {
+    const result = lastCustomResults?.find((row) => row.index === index);
+    const row = document.createElement('div');
+    row.className = `custom-row${result ? (result.ok ? ' is-pass' : ' is-fail') : ''}`;
+    const mark = document.createElement('b');
+    mark.textContent = result ? (result.ok ? 'yes' : 'no') : '·';
+    const text = document.createElement('span');
+    text.className = 'custom-text';
+    text.textContent = `${item.stdin.trim() ? `input “${shortLine(item.stdin)}”` : 'no input'} → want “${shortLine(item.expect)}”`;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'custom-del';
+    remove.textContent = '✕';
+    remove.setAttribute('aria-label', `remove your test ${index + 1}`);
+    remove.addEventListener('click', () => {
+      removeCustomCase(task.id, index);
+      lastCustomResults = null;
+      renderCustomList();
+      toast(`test ${index + 1} removed`);
+    });
+    row.append(mark, text, remove);
+    customListEl.appendChild(row);
+  });
+  if (!items.length) {
+    const empty = document.createElement('p');
+    empty.className = 'custom-empty';
+    empty.textContent = 'no tests yet — add the edge case the brief forgot';
+    customListEl.appendChild(empty);
+  }
+  customCasesEl.hidden = false;
 }
 
 function hideCaseBoard(): void {
@@ -1302,6 +1410,7 @@ function applyState(state: Partial<SavedState>) {
       taskFlag.append(label, document.createTextNode(` — ${task.brief}`));
     }
   }
+  forgetRunContext();
   langChip.textContent = badgeText();
 }
 
@@ -1427,6 +1536,7 @@ function loadExample(example: Example) {
   stdinBox.value = example.stdin ?? '';
   toggleStdin(Boolean(example.stdin));
   clearConsole();
+  forgetRunContext();
   writeLine('system', `Loaded “${example.label}”. Press Run.\n`);
   updateDocStats();
   persist();
@@ -1454,6 +1564,7 @@ function openPicked(picked: Picked) {
     changes: { from: 0, to: editorView.state.doc.length, insert: picked.code },
   });
   clearConsole();
+  forgetRunContext();
   writeLine('system', `Opened ${picked.name} from this computer. Nothing was uploaded.\n`);
   updateDocStats();
   persist();
@@ -1481,6 +1592,24 @@ $<HTMLButtonElement>('save-file').addEventListener('click', saveFile);
 shareButton.addEventListener('click', shareLink);
 copyOutputButton.addEventListener('click', copyOutput);
 pipeButton.addEventListener('click', pipeOutputToStdin);
+customAddButton.addEventListener('click', () => {
+  if (!activeTask) {
+    toast('open a challenge first — your tests live beside its brief');
+    return;
+  }
+  const expect = customExpectBox.value;
+  if (!expect.trim()) {
+    toast('a test needs the exact output you expect');
+    return;
+  }
+  addCustomCase(activeTask.id, { stdin: customStdinBox.value, expect });
+  customStdinBox.value = '';
+  customExpectBox.value = '';
+  lastCustomResults = null;
+  renderCustomList();
+  play('copy');
+  toast('test kept — it runs quietly after the hidden checks');
+});
 stdinToggle.addEventListener('click', () => toggleStdin());
 stdinBox.addEventListener('input', scheduleSave);
 window.addEventListener('pagehide', flushSave);
