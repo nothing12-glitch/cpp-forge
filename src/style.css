@@ -55,6 +55,18 @@
   --err: #ff6b6b;
 }
 
+:root[data-theme='rose'] {
+  --bg: #120508;
+  --text: #fbeef2;
+  --muted: #b5909d;
+  --mint: #fb7185;
+  --mint-deep: #be123c;
+  --mint-ink: #1c0409;
+  --hot: #fbbf24;
+  --ok: #f472b6;
+  --err: #ff6b6b;
+}
+
 * {
   box-sizing: border-box;
 }

@@ -6,10 +6,10 @@
 const THEME_KEY = 'cpp-forge.theme';
 const FOCUS_KEY = 'cpp-forge.focus';
 
-export const THEMES = ['mint', 'amber', 'ice'] as const;
+export const THEMES = ['mint', 'amber', 'ice', 'rose'] as const;
 export type Theme = (typeof THEMES)[number];
 
-const NAMES: Record<Theme, string> = { mint: 'mint', amber: 'amber', ice: 'ice' };
+const NAMES: Record<Theme, string> = { mint: 'mint', amber: 'amber', ice: 'ice', rose: 'rose' };
 
 export const currentTheme = (): Theme => {
   const stored = localStorage.getItem(THEME_KEY);
