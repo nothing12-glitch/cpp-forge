@@ -380,6 +380,7 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl+Enter', 'compile and run'],
   ['Esc', 'stop the program, close an overlay'],
   ['Ctrl+F', 'find inside the buffer'],
+  ['Ctrl+S', 'save the buffer to disk'],
   ['Ctrl+Space', 'the snippet and keyword list'],
   ['F8', 'caret to the next error'],
   ['Ctrl+/', 'this list'],
@@ -1582,6 +1583,9 @@ window.addEventListener('keydown', (event) => {
   } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'l') {
     event.preventDefault();
     clearConsole();
+  } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+    event.preventDefault();
+    saveFile();
   } else if (event.key === 'F8') {
     event.preventDefault();
     cycleError();
