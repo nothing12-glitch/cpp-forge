@@ -51,6 +51,9 @@
           <button id="save-file" class="btn btn-ghost" type="button" title="write the buffer back to this computer as a source file">
             save file
           </button>
+          <button id="outline" class="btn btn-ghost" type="button" aria-expanded="false" aria-controls="outline-panel" title="list the functions and classes in this buffer">
+            outline
+          </button>
           <input id="open-file-input" type="file" hidden />
           <div class="spacer"></div>
           <div class="font-size" role="group" aria-label="Editor view">
@@ -65,6 +68,7 @@
         </div>
         <p class="task-flag" id="task-flag" hidden></p>
         <div id="editor" class="editor"></div>
+        <div id="outline-panel" class="outline-panel" hidden role="navigation" aria-label="Outline of the buffer"></div>
         <div class="stdin">
           <button id="stdin-toggle" class="stdin-toggle" type="button" aria-expanded="false">
             stdin

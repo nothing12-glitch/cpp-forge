@@ -159,6 +159,8 @@ const customListEl = $<HTMLElement>('custom-list');
 const customStdinBox = $<HTMLTextAreaElement>('custom-stdin');
 const customExpectBox = $<HTMLTextAreaElement>('custom-expect');
 const customAddButton = $<HTMLButtonElement>('custom-add');
+const outlineButton = $<HTMLButtonElement>('outline');
+const outlinePanel = $<HTMLElement>('outline-panel');
 const inspectButton = $<HTMLButtonElement>('inspect');
 const fontMinus = $<HTMLButtonElement>('font-minus');
 const fontPlus = $<HTMLButtonElement>('font-plus');
@@ -191,6 +193,7 @@ let activeTask: Task | null = null;
 let lastStdout = '';
 let keptOutput: string | null = null;
 let lastCustomResults: CaseResult[] | null = null;
+let outlineOpen = false;
 let pass: Pass | null = null;
 let capturing = false;
 let capture = '';
@@ -222,6 +225,7 @@ function onEditorUpdate(update: ViewUpdate) {
     sparkAtCaret(update);
     scheduleDetection();
   }
+  if (outlineOpen) renderOutline();
 }
 
 /**
@@ -1197,6 +1201,57 @@ function renderCustomList(): void {
   customCasesEl.hidden = false;
 }
 
+// ---------- outline ----------
+
+const OUTLINE_SKIP = new Set(['if', 'for', 'while', 'switch', 'return', 'else', 'do', 'catch', 'sizeof', 'case', 'delete', 'throw']);
+const CLASS_LINE = /^\s*(?:template\s*<[^>]*>\s*)?(class|struct)\s+([A-Za-z_]\w*)/;
+const FUNC_LINE =
+  /^\s*(?:static\s+|inline\s+|constexpr\s+|consteval\s+|virtual\s+|explicit\s+)*(?:[A-Za-z_][\w:<>,*&\s]*?\s)?([A-Za-z_]\w*)\s*\([^();]*\)\s*(?:const\s*)?(?:noexcept\s*)?(?:->[^{]+)?\{\s*$/;
+
+/** Names that open a block are worth a door; the walk is line-based, so it never misreads indentation. */
+function outlineEntries(): Array<{ label: string; line: number }> {
+  const doc = editorView.state.doc;
+  const out: Array<{ label: string; line: number }> = [];
+  const cap = Math.min(doc.lines, 4000);
+  for (let n = 1; n <= cap && out.length < 60; n += 1) {
+    const raw = doc.line(n).text;
+    const flat = raw.trimStart();
+    if (!flat || flat.startsWith('//') || flat.startsWith('*')) continue;
+    const cls = CLASS_LINE.exec(raw);
+    if (cls) {
+      out.push({ label: `${cls[1]} ${cls[2]}`, line: n });
+      continue;
+    }
+    const fn = FUNC_LINE.exec(raw);
+    if (fn && !OUTLINE_SKIP.has(fn[1])) out.push({ label: `${fn[1]}()`, line: n });
+  }
+  return out;
+}
+
+function renderOutline() {
+  const entries = outlineEntries();
+  outlinePanel.textContent = '';
+  if (!entries.length) {
+    const empty = document.createElement('p');
+    empty.className = 'outline-empty';
+    empty.textContent = 'nothing here reads as a function or a class yet';
+    outlinePanel.appendChild(empty);
+    return;
+  }
+  for (const entry of entries) {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'outline-row';
+    const name = document.createElement('b');
+    name.textContent = entry.label;
+    const at = document.createElement('code');
+    at.textContent = `line ${entry.line}`;
+    row.append(name, at);
+    row.addEventListener('click', () => jumpTo({ row: entry.line, column: 1 }));
+    outlinePanel.appendChild(row);
+  }
+}
+
 function hideCaseBoard(): void {
   caseBoardEl.hidden = true;
   caseBoardEl.textContent = '';
@@ -1697,6 +1752,12 @@ customAddButton.addEventListener('click', () => {
   renderCustomList();
   play('copy');
   toast('test kept — it runs quietly after the hidden checks');
+});
+outlineButton.addEventListener('click', () => {
+  outlineOpen = !outlineOpen;
+  outlinePanel.hidden = !outlineOpen;
+  outlineButton.setAttribute('aria-expanded', String(outlineOpen));
+  if (outlineOpen) renderOutline();
 });
 stdinToggle.addEventListener('click', () => toggleStdin());
 stdinBox.addEventListener('input', scheduleSave);
