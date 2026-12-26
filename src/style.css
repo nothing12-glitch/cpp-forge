@@ -1827,3 +1827,40 @@ body::before {
 .editor .cm-searchMatch.cm-searchMatch-selected {
   background: color-mix(in srgb, var(--mint) 55%, transparent);
 }
+
+/* the inputs this page was already fed, kept as one-tap chips under the box */
+.stdin-history {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 14px 12px;
+}
+
+.stdin-chip {
+  max-width: 45%;
+  padding: 4px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.stdin-chip:hover,
+.stdin-chip:focus-visible {
+  color: var(--mint);
+  border-color: color-mix(in srgb, var(--mint) 50%, transparent);
+}
+
+@media (max-width: 760px) {
+  .stdin-chip {
+    min-height: 36px;
+    font-size: 12px;
+    touch-action: manipulation;
+  }
+}

@@ -84,6 +84,8 @@ const STORAGE_KEY = 'cpp-forge.state';
 const ATTEMPTS_KEY = 'cpp-forge.attempts';
 const HINT_AFTER = 3;
 const LANG_KEY = 'cpp-forge.language';
+const STDIN_KEY = 'cpp-forge.stdin-history';
+const STDIN_HISTORY = 8;
 const DETECT_KEY = 'cpp-forge.detect';
 const FONT_KEY = 'cpp-forge.font';
 const FONT_STEPS = [11.5, 12.5, 13.5, 15, 16.5, 18];
@@ -118,6 +120,7 @@ const languageSelect = $<HTMLSelectElement>('language');
 const standardSelect = $<HTMLSelectElement>('standard');
 const examplesSelect = $<HTMLSelectElement>('examples');
 const stdinBox = $<HTMLTextAreaElement>('stdin');
+const stdinHistoryEl = $<HTMLElement>('stdin-history');
 const stdinToggle = $<HTMLButtonElement>('stdin-toggle');
 const runButton = $<HTMLButtonElement>('run');
 const stopButton = $<HTMLButtonElement>('stop');
@@ -1190,6 +1193,7 @@ function run() {
   stopButton.disabled = false;
   setStatus('loading', 'starting…');
   play('run');
+  rememberStdin();
 
   worker ??= createWorker();
   const message: RunMessage = {
@@ -1355,6 +1359,44 @@ function toggleStdin(open?: boolean) {
   const expanded = open ?? stdinBox.hidden;
   stdinBox.hidden = !expanded;
   stdinToggle.setAttribute('aria-expanded', String(expanded));
+}
+
+function stdinHistory(): string[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(STDIN_KEY) ?? '[]');
+    return Array.isArray(stored) ? stored.filter((item): item is string => typeof item === 'string' && item.trim() !== '') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** What the box held when Run was pressed is worth remembering — the next program usually wants it too. */
+function rememberStdin() {
+  const value = stdinBox.value;
+  if (!value.trim()) return;
+  const list = [value, ...stdinHistory().filter((item) => item !== value)].slice(0, STDIN_HISTORY);
+  localStorage.setItem(STDIN_KEY, JSON.stringify(list));
+  renderStdinHistory();
+}
+
+function renderStdinHistory() {
+  const items = stdinHistory();
+  stdinHistoryEl.textContent = '';
+  for (const item of items) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'stdin-chip';
+    chip.textContent = shortLine(item);
+    chip.title = item.length > 60 ? `${item.slice(0, 60)}…` : item;
+    chip.addEventListener('click', () => {
+      stdinBox.value = item;
+      toggleStdin(true);
+      scheduleSave();
+      play('copy');
+    });
+    stdinHistoryEl.appendChild(chip);
+  }
+  stdinHistoryEl.hidden = items.length === 0;
 }
 
 function loadExample(example: Example) {
@@ -1555,6 +1597,7 @@ buildLanguageSelect();
 renderLanguageOptions();
 autoDetectBox.checked = localStorage.getItem(DETECT_KEY) !== 'off';
 applyFontSize();
+renderStdinHistory();
 relocateActions();
 setView('editor');
 const storedLanguage = localStorage.getItem(LANG_KEY);
