@@ -272,7 +272,8 @@ body::before {
 .output-head {
   display: flex;
   align-items: center;
-  gap: 9px;
+  flex-wrap: wrap;
+  gap: 8px 9px;
   padding: 13px 16px;
   border-bottom: 1px solid var(--line-soft);
   background: rgba(255, 255, 255, 0.022);
@@ -298,6 +299,7 @@ body::before {
   font-family: var(--sans);
   font-size: 12.5px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -315,6 +317,7 @@ body::before {
   font-family: var(--sans);
   font-size: 12.5px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -340,6 +343,7 @@ body::before {
   align-items: center;
   gap: 9px;
   padding: 8px 18px;
+  white-space: nowrap;
   background: linear-gradient(150deg, var(--mint), var(--mint-deep));
   border-color: transparent;
   color: var(--mint-ink);
