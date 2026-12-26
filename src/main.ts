@@ -2,7 +2,14 @@ import {
   autocompletion,
   closeBrackets,
   closeBracketsKeymap,
+  completeFromList,
   completionKeymap,
+  nextSnippetField,
+  prevSnippetField,
+  snippetCompletion,
+  type Completion,
+  type CompletionResult,
+  type CompletionSource,
 } from '@codemirror/autocomplete';
 import { cpp } from '@codemirror/lang-cpp';
 import {
@@ -169,11 +176,6 @@ let capture = '';
 let captureErr = '';
 let restoring = true;
 
-const editorView = new EditorView({
-  state: makeEditorState(),
-  parent: $('editor'),
-});
-
 /** Mint ripple plus a soft click for every character the user types. */
 function sparkAtCaret(update: ViewUpdate) {
   if (!motionAllowed()) return;
@@ -201,6 +203,92 @@ function onEditorUpdate(update: ViewUpdate) {
   }
 }
 
+/**
+ * The shapes a beginner reaches for ten times a day, offered as one word: `main` opens a whole program,
+ * `forr` opens a range loop. Placeholders stay editable, so a snippet is a start, never a straitjacket.
+ */
+const FORGE_SNIPPETS: CompletionSource = (context): CompletionResult | null => {
+  const word = context.matchBefore(/[A-Za-z#_][\w#]*/);
+  if (!word && !context.explicit) return null;
+  const at = word?.from ?? context.pos;
+  const prefix = word?.text ?? '';
+  const wanted = (label: string) => !prefix || label.startsWith(prefix);
+  const options = [
+    wanted('main') &&
+      snippetCompletion('int main() {\n  $0\n}\n', {
+        label: 'main',
+        detail: 'a whole program',
+        info: 'int main with the cursor inside',
+        type: 'keyword',
+      }),
+    wanted('forr') &&
+      snippetCompletion('for ($x : $items) {\n  $0\n}', {
+        label: 'forr',
+        detail: 'loop over a container',
+        info: 'range-for: both names are placeholders you can still change',
+        type: 'keyword',
+      }),
+    wanted('fors') &&
+      snippetCompletion('for (int $i = 0; $i < $n; ++$i) {\n  $0\n}', {
+        label: 'fors',
+        detail: 'counted loop',
+        type: 'keyword',
+      }),
+    wanted('inc') &&
+      snippetCompletion('#include <$header>\n$0', {
+        label: 'inc',
+        detail: 'a header',
+        info: '#include with the filename left for you to type',
+        type: 'keyword',
+      }),
+    wanted('cout') &&
+      snippetCompletion("std::cout << $value << '\\n';$0", {
+        label: 'cout',
+        detail: 'print a line',
+        type: 'keyword',
+      }),
+    wanted('cin') &&
+      snippetCompletion('std::cin >> $value;$0', {
+        label: 'cin',
+        detail: 'read a value',
+        type: 'keyword',
+      }),
+    wanted('vec') &&
+      snippetCompletion('std::vector<$int> $name;', {
+        label: 'vec',
+        detail: 'a growable array',
+        info: 'needs #include <vector>',
+        type: 'keyword',
+      }),
+    wanted('sort') &&
+      snippetCompletion('std::sort($name.begin(), $name.end());$0', {
+        label: 'sort',
+        detail: 'sort a container',
+        info: 'needs #include <algorithm>',
+        type: 'keyword',
+      }),
+    wanted('ifelse') &&
+      snippetCompletion('if ($cond) {\n  $0\n} else {\n\n}', {
+        label: 'ifelse',
+        detail: 'branch both ways',
+        type: 'keyword',
+      }),
+  ].filter((item): item is Completion => Boolean(item));
+  if (!options.length) return null;
+  return { from: at, options, validFor: /^[A-Za-z#_][\w#]*$/ };
+};
+
+/** A short list of the names that carry the syntax — what the popup adds to the snippets. */
+const FORGE_KEYWORDS = completeFromList([
+  'alignas', 'auto', 'bool', 'break', 'case', 'catch', 'char', 'class', 'const', 'consteval', 'constexpr',
+  'continue', 'decltype', 'default', 'delete', 'do', 'double', 'else', 'enum', 'explicit', 'extern',
+  'false', 'float', 'for', 'friend', 'goto', 'if', 'inline', 'int', 'long', 'namespace', 'new', 'nullptr',
+  'operator', 'override', 'private', 'protected', 'public', 'return', 'short', 'signed', 'size_t',
+  'static', 'static_assert', 'std::cerr', 'std::cin', 'std::cout', 'std::endl', 'std::getline',
+  'std::map', 'std::pair', 'std::sort', 'std::string', 'std::vector', 'struct', 'switch', 'template',
+  'this', 'throw', 'true', 'try', 'typedef', 'union', 'unsigned', 'using', 'virtual', 'void', 'volatile', 'while',
+]);
+
 function makeEditorState() {
   return EditorState.create({
     doc: '',
@@ -216,7 +304,7 @@ function makeEditorState() {
       indentOnInput(),
       bracketMatching(),
       closeBrackets(),
-      autocompletion(),
+      autocompletion({ override: [FORGE_SNIPPETS, FORGE_KEYWORDS] }),
       cpp(),
       search(),
       highlightSelectionMatches(),
@@ -224,10 +312,24 @@ function makeEditorState() {
       EditorView.lineWrapping,
       forgeTheme,
       EditorView.updateListener.of(onEditorUpdate),
-      keymap.of([...searchKeymap, ...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...completionKeymap, indentWithTab]),
+      keymap.of([
+        ...searchKeymap,
+        ...closeBracketsKeymap,
+        ...defaultKeymap,
+        ...historyKeymap,
+        ...completionKeymap,
+        { key: 'Tab', run: nextSnippetField },
+        { key: 'Shift-Tab', run: prevSnippetField },
+        indentWithTab,
+      ]),
     ],
   });
 }
+
+const editorView = new EditorView({
+  state: makeEditorState(),
+  parent: $('editor'),
+});
 
 // ---------- console ----------
 
@@ -273,6 +375,7 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl+Enter', 'compile and run'],
   ['Esc', 'stop the program, close an overlay'],
   ['Ctrl+F', 'find inside the buffer'],
+  ['Ctrl+Space', 'the snippet and keyword list'],
   ['F8', 'caret to the next error'],
   ['Ctrl+/', 'this list'],
   ['Ctrl+.', 'how it compiles'],
