@@ -71,8 +71,36 @@ const RULES: Rule[] = [
     hint: 'The template is named but never defined here — a missing `#include`, or the angle brackets do not match the declaration.',
   },
   {
-    test: /redefinition of|already declared/,
+    test: /redefinition of|already declared|redeclaration of/,
     hint: 'The same name is declared twice — often the same variable in one loop, or a function body pasted twice.',
+  },
+  {
+    test: /file not found/,
+    hint: 'That header is not in the toolchain under that spelling. `#include <vector>` needs no path or extension, and a name like `vector.h` belongs to another compiler.',
+  },
+  {
+    test: /did you mean/,
+    hint: 'clang is guessing the name you meant — it is almost always right. Take the suggestion instead of rereading the line three times.',
+  },
+  {
+    test: /implicit declaration of function/,
+    hint: 'In C a function must be known before it is called: it lives in a header you did not include, or the name is misspelled.',
+  },
+  {
+    test: /no viable conversion from|could not convert/,
+    hint: 'The value cannot quietly become the type on the left. Read both types in the message — usually one is `std::string` where a `char` is asked, or the reverse.',
+  },
+  {
+    test: /expected ';' after/,
+    hint: 'The thing the message names has to end with a semicolon — a class, a struct or a using-declaration is not finished without one.',
+  },
+  {
+    test: /no matching constructor for initialization/,
+    hint: 'The class exists, but not with the arguments you gave it. Compare the call with the constructors declared in the class body.',
+  },
+  {
+    test: /too many errors emitted/,
+    hint: 'clang stopped counting, not because the damage grew but because the first lines explain the rest. Fix what is above and run again.',
   },
 ];
 
