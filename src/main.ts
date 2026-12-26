@@ -466,6 +466,28 @@ function openShortcuts() {
   openSheet(shortcutsSheet);
 }
 
+/**
+ * The way back for a file that came from the disk, and for anything else: the buffer leaves the tab as
+ * a plain source file named for the language on screen, a task keeping its own slug.
+ */
+function saveFile() {
+  const code = editorView.state.doc.toString();
+  if (!code.trim()) {
+    toast('the editor is empty — nothing to save');
+    return;
+  }
+  const file = languageInfo(currentLanguage()).file;
+  const fileName = activeTask ? `${activeTask.id}${file.slice(file.indexOf('.'))}` : file;
+  const url = URL.createObjectURL(new Blob([code], { type: 'text/plain' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+  toast(`wrote ${fileName} to your downloads`);
+  play('copy');
+}
+
 // ---------- challenges ----------
 
 function renderTaskList() {
@@ -1207,6 +1229,7 @@ soundButton.addEventListener('click', () => {
   if (soundEnabled()) play('copy');
 });
 clearButton.addEventListener('click', clearConsole);
+$<HTMLButtonElement>('save-file').addEventListener('click', saveFile);
 shareButton.addEventListener('click', shareLink);
 copyOutputButton.addEventListener('click', copyOutput);
 stdinToggle.addEventListener('click', () => toggleStdin());
