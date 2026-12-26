@@ -1318,6 +1318,24 @@ body::before {
   line-height: 1.5;
 }
 
+/* the button that lets go of the pinned run belongs to the diff it opened */
+.run-diff-release {
+  margin-left: 10px;
+  padding: 2px 9px;
+  background: none;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.run-diff-release:hover {
+  border-color: var(--hot);
+  color: var(--text);
+}
+
 /* the visitor's own tests: the same sunk board as the hidden checks, never the same verdict */
 .custom-cases {
   margin: 0 12px 12px;

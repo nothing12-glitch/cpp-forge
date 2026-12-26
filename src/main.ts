@@ -152,6 +152,8 @@ const toastEl = $<HTMLElement>('toast');
 const docStats = $<HTMLElement>('doc-stats');
 const copyOutputButton = $<HTMLButtonElement>('copy-output');
 const pipeButton = $<HTMLButtonElement>('pipe-output');
+const keepButton = $<HTMLButtonElement>('keep-run');
+const runDiffEl = $<HTMLElement>('run-diff');
 const customCasesEl = $<HTMLElement>('custom-cases');
 const customListEl = $<HTMLElement>('custom-list');
 const customStdinBox = $<HTMLTextAreaElement>('custom-stdin');
@@ -187,6 +189,7 @@ let saveTimer: number | undefined;
 let fontIndex = Number(localStorage.getItem(FONT_KEY)) || 2;
 let activeTask: Task | null = null;
 let lastStdout = '';
+let keptOutput: string | null = null;
 let lastCustomResults: CaseResult[] | null = null;
 let pass: Pass | null = null;
 let capturing = false;
@@ -379,6 +382,7 @@ function clearConsole() {
   metricsEl.textContent = '';
   hideTaskDiff();
   hideCaseBoard();
+  hideRunDiff();
 }
 
 function setStatus(state: string, label: string) {
@@ -811,6 +815,13 @@ function reportExit(exitCode: number) {
     flash(outputPane, 'is-bloom', 900);
     play('ok');
     buzz(35);
+    if (keptOutput !== null) {
+      if (keptOutput === lastStdout) {
+        writeLine('system', 'byte for byte the same as the pinned run.\n');
+      } else {
+        writeLine('system', 'this run differs from the pinned one — press “keep run” to see the diff.\n');
+      }
+    }
   } else {
     flash(outputPane, 'is-shake', 600);
     play('err');
@@ -1060,10 +1071,86 @@ function finishCustomChecks(results: CaseResult[]): void {
   toast(`your test ${wrong.index + 1} says no — the row in “your own tests” turned red`);
 }
 
-/** The buffer becomes a different program: the last verdicts on your own tests no longer apply. */
+/** The buffer becomes a different program: the pinned run and the last test verdicts no longer apply. */
 function forgetRunContext() {
+  keptOutput = null;
   lastCustomResults = null;
   renderCustomList();
+}
+
+/**
+ * One button, two jobs: the first press after a run pins its output, the next press opens the
+ * line-by-line distance between the pinned run and whatever the buffer prints now. Experiments with
+ * -O levels and refactors stop being "look, it printed something different" and become a diff.
+ */
+function keepOrCompare() {
+  if (!lastStdout.trim()) {
+    toast('nothing to keep yet — press Run first');
+    return;
+  }
+  if (keptOutput === null) {
+    keptOutput = lastStdout;
+    toast('this run is pinned — press “keep run” again after the next one to compare');
+    play('copy');
+    return;
+  }
+  renderRunDiff();
+}
+
+function hideRunDiff() {
+  runDiffEl.hidden = true;
+  runDiffEl.textContent = '';
+}
+
+function renderRunDiff() {
+  if (keptOutput === null) return;
+  const rows = diffOutput(keptOutput, lastStdout);
+  const first = firstDifference(rows);
+  runDiffEl.textContent = '';
+
+  const head = document.createElement('p');
+  head.className = 'task-diff-head';
+  head.append(document.createTextNode(first ? 'kept run versus this run' : 'kept run versus this run — every line matches'));
+  const release = document.createElement('button');
+  release.type = 'button';
+  release.className = 'run-diff-release';
+  release.textContent = 'release the pinned run';
+  release.addEventListener('click', () => {
+    keptOutput = null;
+    hideRunDiff();
+    toast('the pinned run is released');
+  });
+  head.appendChild(release);
+  runDiffEl.appendChild(head);
+
+  const which = document.createElement('p');
+  which.className = 'task-diff-which';
+  which.textContent = first
+    ? `first difference on line ${first.line}: the kept run printed “${first.expected || 'nothing'}”, this run prints “${first.actual || 'nothing'}”`
+    : 'the two runs print the same lines';
+  runDiffEl.appendChild(which);
+
+  const grid = document.createElement('div');
+  grid.className = 'task-diff-grid';
+  grid.append(diffCell('no', null, '#'), diffCell('want', null, 'kept'), diffCell('got', null, 'this run'));
+  for (const row of rows.slice(0, DIFF_ROW_LIMIT)) {
+    grid.append(
+      diffCell('no', row, String(row.line)),
+      diffCell('want', row, row.expected || '·'),
+      diffCell('got', row, row.actual || '·'),
+    );
+  }
+  runDiffEl.appendChild(grid);
+
+  if (rows.length > DIFF_ROW_LIMIT) {
+    const more = document.createElement('p');
+    more.className = 'task-diff-more';
+    more.textContent = `+ ${rows.length - DIFF_ROW_LIMIT} further lines`;
+    runDiffEl.appendChild(more);
+  }
+
+  runDiffEl.hidden = false;
+  flash(runDiffEl, 'is-flash');
 }
 
 /**
@@ -1592,6 +1679,7 @@ $<HTMLButtonElement>('save-file').addEventListener('click', saveFile);
 shareButton.addEventListener('click', shareLink);
 copyOutputButton.addEventListener('click', copyOutput);
 pipeButton.addEventListener('click', pipeOutputToStdin);
+keepButton.addEventListener('click', keepOrCompare);
 customAddButton.addEventListener('click', () => {
   if (!activeTask) {
     toast('open a challenge first — your tests live beside its brief');

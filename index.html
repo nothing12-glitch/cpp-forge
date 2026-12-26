@@ -92,6 +92,7 @@
           </button>
           <button id="copy-output" class="btn btn-ghost" type="button">copy</button>
           <button id="pipe-output" class="btn btn-ghost" type="button" title="feed the last output back in as the next input">output → stdin</button>
+          <button id="keep-run" class="btn btn-ghost" type="button" title="pin this output, then compare the next run against it">keep run</button>
           <button id="share" class="btn btn-ghost" type="button">share link</button>
           <button id="clear" class="btn btn-ghost" type="button">clear</button>
         </div>
@@ -99,6 +100,7 @@
         <div id="hints" class="hints" hidden></div>
         <div id="case-board" class="case-board" hidden role="group" aria-label="Checks this program was run against"></div>
         <div id="task-diff" class="task-diff" hidden role="group" aria-label="Expected output versus printed output"></div>
+        <div id="run-diff" class="task-diff" hidden role="group" aria-label="Kept run versus the latest run"></div>
         <div id="custom-cases" class="custom-cases" hidden role="group" aria-label="Your own tests for this challenge">
           <p class="case-title">your own tests — they run quietly after the hidden checks, and never gate the tick</p>
           <div class="custom-list" id="custom-list"></div>
