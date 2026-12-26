@@ -1876,3 +1876,14 @@ body::before {
     touch-action: manipulation;
   }
 }
+
+/* the last chip of the row is the one that erases the rest */
+.stdin-wipe {
+  border-style: dashed;
+}
+
+.stdin-wipe:hover,
+.stdin-wipe:focus-visible {
+  color: var(--err);
+  border-color: var(--err);
+}

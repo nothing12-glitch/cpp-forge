@@ -1403,6 +1403,17 @@ function renderStdinHistory() {
     });
     stdinHistoryEl.appendChild(chip);
   }
+  const wipe = document.createElement('button');
+  wipe.type = 'button';
+  wipe.className = 'stdin-chip stdin-wipe';
+  wipe.textContent = 'clear';
+  wipe.title = 'forget every remembered input';
+  wipe.addEventListener('click', () => {
+    localStorage.removeItem(STDIN_KEY);
+    renderStdinHistory();
+    toast('the remembered inputs are gone');
+  });
+  stdinHistoryEl.appendChild(wipe);
   stdinHistoryEl.hidden = items.length === 0;
 }
 
