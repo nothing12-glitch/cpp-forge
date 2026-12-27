@@ -234,6 +234,7 @@ export const TASKS: Task[] = [
 
 const SOLVED_KEY = 'cpp-forge.solved';
 const ATTEMPTS_STORE = 'cpp-forge.attempts';
+const TIMES_KEY = 'cpp-forge.times';
 
 export const solvedIds = (): string[] => {
   try {
@@ -258,10 +259,41 @@ export function attemptCounts(): Record<string, number> {
   }
 }
 
-/** Wipe the board: what was solved and what was suffered, both live only on this device. */
+/** Wipe the board: what was solved, what was suffered and how fast, all of it lives only on this device. */
 export function resetProgress(): void {
   localStorage.removeItem(SOLVED_KEY);
   localStorage.removeItem(ATTEMPTS_STORE);
+  localStorage.removeItem(TIMES_KEY);
+}
+
+/** The fastest solve of each challenge, in whole seconds, kept nowhere but this browser. */
+export function bestTimes(): Record<string, number> {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(TIMES_KEY) ?? '{}');
+    if (!stored || typeof stored !== 'object') return {};
+    const out: Record<string, number> = {};
+    for (const [key, value] of Object.entries(stored as Record<string, unknown>)) {
+      if (typeof value === 'number' && value > 0) out[key] = value;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** Only a faster solve rewrites the record. True when this one is the new best (or the first). */
+export function recordBestTime(id: string, seconds: number): boolean {
+  const times = bestTimes();
+  const taken = Math.max(1, Math.round(seconds));
+  const best = times[id];
+  if (best !== undefined && best <= taken) return false;
+  times[id] = taken;
+  try {
+    localStorage.setItem(TIMES_KEY, JSON.stringify(times));
+  } catch {
+    /* a full storage should not steal the solved tick it arrives beside */
+  }
+  return true;
 }
 
 export function markSolved(id: string): boolean {

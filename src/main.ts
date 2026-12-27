@@ -42,6 +42,7 @@ import { isRunnable, LANGUAGES, languageInfo, detectLanguage } from './languages
 import {
   addCustomCase,
   attemptCounts,
+  bestTimes,
   caseMatches,
   checkWord,
   customCases,
@@ -50,6 +51,7 @@ import {
   markSolved,
   nextUnsolvedTask,
   reasonWord,
+  recordBestTime,
   removeCustomCase,
   resetProgress,
   shortLine,
@@ -197,6 +199,8 @@ let detectTimer: number | undefined;
 let saveTimer: number | undefined;
 let fontIndex = Number(localStorage.getItem(FONT_KEY)) || 2;
 let activeTask: Task | null = null;
+/** When the open challenge was taken up; 0 means the clock is not running for anyone. */
+let challengeClock = 0;
 let lastStdout = '';
 let keptOutput: string | null = null;
 let lastCustomResults: CaseResult[] | null = null;
@@ -668,6 +672,7 @@ function saveFile() {
 function renderTaskList() {
   const solved = solvedIds();
   const counts = attemptCounts();
+  const times = bestTimes();
   syncTasksButton(solved.length);
   taskList.textContent = '';
   const progress = document.createElement('p');
@@ -687,7 +692,8 @@ function renderTaskList() {
     brief.textContent = task.brief;
     const meta = document.createElement('code');
     const tries = done ? 0 : counts[task.id] ?? 0;
-    meta.textContent = `${task.language.toUpperCase()} · ${checkWord(task.cases.length)}${tries ? ` · ${tries} ${tries === 1 ? 'try' : 'tries'}` : ''}`;
+    const best = times[task.id];
+    meta.textContent = `${task.language.toUpperCase()} · ${checkWord(task.cases.length)}${best ? ` · best ${formatDuration(best)}` : ''}${tries ? ` · ${tries} ${tries === 1 ? 'try' : 'tries'}` : ''}`;
     card.append(title, brief, meta);
     card.addEventListener('click', () => startTask(task));
     taskList.appendChild(card);
@@ -748,6 +754,7 @@ function haltRunningWork(): void {
 function startTask(task: Task) {
   haltRunningWork();
   activeTask = task;
+  challengeClock = performance.now();
   closeSheet(taskSheet);
   setLanguage(task.language);
   editorView.dispatch({
@@ -1073,12 +1080,19 @@ function finishChecks(task: Task, results: CaseResult[], custom: boolean): void 
     showCaseBoard(task, results, -1, 0);
     forgetFailures(task.id);
     const firstTime = markSolved(task.id);
+    // The clock only runs while a challenge was taken up from the board; a restored sketch earns no time.
+    const taken = challengeClock ? (performance.now() - challengeClock) / 1000 : 0;
+    const beat = taken > 0 && recordBestTime(task.id, taken);
     renderTaskList();
     flash(outputPane, 'is-bloom', 900);
     flash(taskFlag, 'is-flash');
     play('ok');
     buzz(35);
-    toast(firstTime ? `solved — ${task.title}, ${checkWord(total)} agreed` : `still correct — ${checkWord(total)} agreed`);
+    if (firstTime) {
+      toast(`solved — ${task.title}, ${checkWord(total)} agreed${beat ? ` in ${formatDuration(taken)}` : ''}`);
+    } else {
+      toast(beat ? `faster now — ${formatDuration(taken)} on ${task.title}` : `still correct — ${checkWord(total)} agreed`);
+    }
     const customs: Case[] = customCases(task.id);
     if (customs.length) {
       // The tick is earned; the visitor's own tests run on top of it, quietly, and gate nothing.
@@ -1543,6 +1557,13 @@ function formatMs(ms: number): string {
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
+/** A solve time, told the way a stopwatch speaks: 42s, then 3m07s. */
+function formatDuration(seconds: number): string {
+  const total = Math.max(1, Math.round(seconds));
+  if (total < 60) return `${total}s`;
+  return `${Math.floor(total / 60)}m${String(total % 60).padStart(2, '0')}s`;
+}
+
 function run() {
   if (busy) return;
   if (!isRunnable(currentLanguage())) {
@@ -1787,6 +1808,7 @@ function renderStdinHistory() {
 function loadExample(example: Example) {
   haltRunningWork();
   activeTask = null;
+  challengeClock = 0;
   taskFlag.hidden = true;
   setLanguage(example.language);
   editorView.dispatch({
@@ -1805,6 +1827,7 @@ function loadExample(example: Example) {
 function openDraft(draft: Draft) {
   haltRunningWork();
   activeTask = null;
+  challengeClock = 0;
   taskFlag.hidden = true;
   applyState(draft);
   clearConsole();
@@ -1819,6 +1842,7 @@ function openDraft(draft: Draft) {
 function openPicked(picked: Picked) {
   haltRunningWork();
   activeTask = null;
+  challengeClock = 0;
   taskFlag.hidden = true;
   setLanguage(picked.language);
   editorView.dispatch({
@@ -1838,6 +1862,7 @@ function openPicked(picked: Picked) {
 function restoreShard(shard: RunShard) {
   haltRunningWork();
   activeTask = TASKS.find((task) => task.id === shard.task) ?? null;
+  challengeClock = 0;
   if (activeTask) {
     taskFlag.hidden = false;
     taskFlag.innerHTML = '';
