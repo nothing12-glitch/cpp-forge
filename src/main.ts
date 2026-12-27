@@ -73,6 +73,7 @@ import {
   isHistoryOpen,
   type RunShard,
 } from './history';
+import { closeTools, initTools, isToolsOpen } from './snippets';
 import { initPipeline, closePipeline } from './pipeline';
 import './style.css';
 
@@ -458,10 +459,18 @@ function closeSheets() {
   closeSheet(taskSheet);
   closeLibrary();
   closeHistory();
+  closeTools();
 }
 
 function anySheetOpen() {
-  return !langGate.hidden || !shortcutsSheet.hidden || !taskSheet.hidden || isLibraryOpen() || isHistoryOpen();
+  return (
+    !langGate.hidden ||
+    !shortcutsSheet.hidden ||
+    !taskSheet.hidden ||
+    isLibraryOpen() ||
+    isHistoryOpen() ||
+    isToolsOpen()
+  );
 }
 
 /** The chip in the header always says which compiler the current buffer would get. */
@@ -1892,6 +1901,21 @@ function restoreShard(shard: RunShard) {
   editorView.focus();
 }
 
+/** A toolbelt idiom lands at the caret: after a full line it starts on a fresh one, and undo takes it away. */
+function insertTool(text: string) {
+  const { from, to } = editorView.state.selection.main;
+  const line = editorView.state.doc.lineAt(from);
+  const pad = from === to && line.text.trim() !== '' ? '\n' : '';
+  const change = `${pad}${text}\n`;
+  editorView.dispatch({
+    changes: { from, to, insert: change },
+    selection: { anchor: from + change.length },
+  });
+  updateDocStats();
+  persist();
+  editorView.focus();
+}
+
 function syncSoundButton() {
   soundButton.setAttribute('aria-pressed', String(soundEnabled()));
   soundButton.textContent = soundEnabled() ? 'sound on' : 'sound off';
@@ -1901,6 +1925,7 @@ runButton.addEventListener('click', run);
 stopButton.addEventListener('click', stop);
 initDisplay(skinButton, focusButton);
 initHistory(restoreShard, toast);
+initTools(insertTool, currentLanguage, toast);
 syncSoundButton();
 syncTasksButton(solvedIds().length);
 syncKeepButton();

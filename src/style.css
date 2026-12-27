@@ -1735,6 +1735,13 @@ body::before {
   background: var(--panel-2);
 }
 
+.tool-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .tool-card b {
   font-size: 13px;
 }
@@ -1792,7 +1799,9 @@ body::before {
   }
 
   .lang-option,
-  .task-item {
+  .task-item,
+  .history-row,
+  .tool-card {
     min-height: 56px;
     touch-action: manipulation;
   }
@@ -1821,6 +1830,8 @@ body::before {
   .editor .cm-scroller,
   .sheet-card,
   .sketch-list,
+  .history-list,
+  .tool-list,
   .pipeline {
     overscroll-behavior: contain;
   }
