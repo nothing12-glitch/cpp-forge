@@ -41,7 +41,7 @@ import { cycleTheme, initDisplay, toggleFocus } from './display';
 import { isRunnable, LANGUAGES, languageInfo, detectLanguage } from './languages';
 import {
   addCustomCase,
-  attemptCount,
+  attemptCounts,
   caseMatches,
   checkWord,
   customCases,
@@ -360,6 +360,17 @@ const editorView = new EditorView({
 // ---------- console ----------
 
 let lastBlock: { stream: Stream; el: HTMLSpanElement } | null = null;
+let scrollQueued = false;
+
+/** Browsers read scrollTop as a layout flush; one rAF-coalesced follow serves a flood of chunks. */
+function followConsole() {
+  if (scrollQueued) return;
+  scrollQueued = true;
+  requestAnimationFrame(() => {
+    scrollQueued = false;
+    consoleEl.scrollTop = consoleEl.scrollHeight;
+  });
+}
 
 function writeLine(stream: Stream, text: string, done = false) {
   if (!text) return;
@@ -372,7 +383,7 @@ function writeLine(stream: Stream, text: string, done = false) {
   lastBlock.el.textContent += text;
   if (stream === 'stdout') lastStdout += text;
   if (done) lastBlock.el.classList.add('done');
-  consoleEl.scrollTop = consoleEl.scrollHeight;
+  followConsole();
 }
 
 function clearConsole() {
@@ -558,10 +569,13 @@ function applyFontSize() {
   fontPlus.disabled = fontIndex === FONT_STEPS.length - 1;
 }
 
+// One encoder for the whole app: allocating it per keystroke is pure waste.
+const byteEncoder = new TextEncoder();
+
 function updateDocStats() {
   const doc = editorView.state.doc;
   const text = doc.toString();
-  const bytes = new TextEncoder().encode(text).length;
+  const bytes = byteEncoder.encode(text).length;
   docStats.textContent = `${doc.lines} lines · ${text.length} chars · ${bytes} bytes · ${languageInfo(currentLanguage()).file}`;
 }
 
@@ -645,6 +659,7 @@ function saveFile() {
 
 function renderTaskList() {
   const solved = solvedIds();
+  const counts = attemptCounts();
   syncTasksButton(solved.length);
   taskList.textContent = '';
   const progress = document.createElement('p');
@@ -652,17 +667,18 @@ function renderTaskList() {
   progress.textContent = `${solved.length} / ${TASKS.length} solved on this device`;
   taskList.appendChild(progress);
   for (const task of TASKS) {
+    const done = solved.includes(task.id);
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'task-item';
     card.dataset.task = task.id;
-    card.classList.toggle('is-solved', solved.includes(task.id));
+    card.classList.toggle('is-solved', done);
     const title = document.createElement('strong');
-    title.textContent = `${solved.includes(task.id) ? '✓ ' : ''}${task.title}`;
+    title.textContent = `${done ? '✓ ' : ''}${task.title}`;
     const brief = document.createElement('span');
     brief.textContent = task.brief;
     const meta = document.createElement('code');
-    const tries = solved.includes(task.id) ? 0 : attemptCount(task.id);
+    const tries = done ? 0 : counts[task.id] ?? 0;
     meta.textContent = `${task.language.toUpperCase()} · ${checkWord(task.cases.length)}${tries ? ` · ${tries} ${tries === 1 ? 'try' : 'tries'}` : ''}`;
     card.append(title, brief, meta);
     card.addEventListener('click', () => startTask(task));
@@ -676,7 +692,8 @@ let resetArmed = false;
 /** Clearing the board is one thing a visitor should not do by accident: it arms first, clears on the second press. */
 function addResetButton(): void {
   const solvedOnDevice = solvedIds().length;
-  const suffered = TASKS.reduce((total, task) => total + (attemptCount(task.id) ? 1 : 0), 0);
+  const counts = attemptCounts();
+  const suffered = TASKS.reduce((total, task) => total + (counts[task.id] ? 1 : 0), 0);
   if (!solvedOnDevice && !suffered) return;
   const button = document.createElement('button');
   button.type = 'button';
@@ -1573,7 +1590,7 @@ function readState(): SavedState {
 }
 
 function encodeBase64Url(text: string): string {
-  const bytes = new TextEncoder().encode(text);
+  const bytes = byteEncoder.encode(text);
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

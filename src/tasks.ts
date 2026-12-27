@@ -243,14 +243,18 @@ export const solvedIds = (): string[] => {
   }
 };
 
-/** Failed tries counted per task on this device — 0 means untouched or solved and forgotten. */
-export function attemptCount(id: string): number {
+/** Failed tries on this device, all at once — drawing the board is one storage read, not one per card. */
+export function attemptCounts(): Record<string, number> {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(ATTEMPTS_STORE) ?? '{}');
-    const value = stored && typeof stored === 'object' ? (stored as Record<string, number>)[id] : 0;
-    return typeof value === 'number' && value > 0 ? value : 0;
+    if (!stored || typeof stored !== 'object') return {};
+    const out: Record<string, number> = {};
+    for (const [key, value] of Object.entries(stored as Record<string, unknown>)) {
+      if (typeof value === 'number' && value > 0) out[key] = value;
+    }
+    return out;
   } catch {
-    return 0;
+    return {};
   }
 }
 
