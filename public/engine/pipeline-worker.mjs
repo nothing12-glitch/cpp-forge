@@ -43,6 +43,9 @@ async function fetchBytes(name) {
   return new Uint8Array(await response.arrayBuffer());
 }
 
+/** A host answering a missing file with an HTML page and status 200 poisons the link; \0asm never lies. */
+const looksWasm = (bytes) => bytes && bytes.length > 4 && bytes[0] === 0x00 && bytes[1] === 0x61 && bytes[2] === 0x73 && bytes[3] === 0x6d;
+
 async function gunzip(bytes) {
   if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes;
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -56,6 +59,7 @@ async function loadPch() {
     const manifest = JSON.parse(new TextDecoder().decode(await fetchBytes('manifest.json')));
     if (!CLANG_BASE.includes(`@${manifest.clang}/`)) return (pchReady = false);
     const [header, pch] = await Promise.all([fetchBytes(`${PCH}.hpp`), fetchBytes(`${PCH}.pch.gz`).then(gunzip)]);
+    if (!looksWasm(pch)) throw new Error(`${PCH}.pch: not a wasm object`);
     pchReady = { [`${PCH}.hpp`]: header, [`${PCH}.pch`]: pch };
   } catch {
     pchReady = false;
@@ -66,7 +70,7 @@ async function loadPch() {
 /** The exception stub and the <bits/stdc++.h> shim the normal run links against. */
 async function cppRuntime() {
   if (runtime) return runtime;
-  const eh = await fetchBytes('eh.o').catch(() => null);
+  const eh = await fetchBytes('eh.o').then((bytes) => (looksWasm(bytes) ? bytes : null)).catch(() => null);
   const header = await fetchBytes(`${PCH}.hpp`).catch(() => null);
   runtime = { ...(eh && { 'eh.o': eh }), ...(header && { include: { bits: { 'stdc++.h': header } } }) };
   return runtime;

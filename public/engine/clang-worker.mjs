@@ -103,6 +103,18 @@ async function fetchBytes(name) {
   return new Uint8Array(await response.arrayBuffer());
 }
 
+/**
+ * A host that answers a missing file with an HTML page and status 200 is worse than a clean 404: the
+ * bytes look like a success until the linker chokes on them. Every wasm object starts with \0asm.
+ */
+const looksWasm = (bytes) => bytes && bytes.length > 4 && bytes[0] === 0x00 && bytes[1] === 0x61 && bytes[2] === 0x73 && bytes[3] === 0x6d;
+
+async function fetchWasm(name) {
+  const bytes = await fetchBytes(name);
+  if (!looksWasm(bytes)) throw new Error(`${name}: not a wasm object`);
+  return bytes;
+}
+
 /** The .gz is served as a plain file; unpack it here unless the server already decoded it. */
 async function gunzip(bytes) {
   if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes;
@@ -116,6 +128,7 @@ function loadPch() {
     const manifest = JSON.parse(new TextDecoder().decode(await fetchBytes('manifest.json')));
     if (!CLANG_BASE.includes(`@${manifest.clang}/`)) return null;
     const [header, pch] = await Promise.all([fetchBytes(`${PCH}.hpp`), fetchBytes(`${PCH}.pch.gz`).then(gunzip)]);
+    if (!looksWasm(pch)) throw new Error(`${PCH}.pch: not a wasm object`);
     pchReady = { [`${PCH}.hpp`]: header, [`${PCH}.pch`]: pch };
     return pchReady;
   })().catch(() => null);
@@ -126,7 +139,7 @@ function loadPch() {
 async function cppRuntime() {
   if (runtime) return runtime;
   const [eh, header] = await Promise.all([
-    fetchBytes('eh.o').catch(async () => {
+    fetchWasm('eh.o').catch(async () => {
       const source = new TextDecoder().decode(await fetchBytes('eh.cpp'));
       return (await clang('clang++', ['-std=c++20', '-O2', '-c', 'eh.cpp', '-o', 'eh.o'], { 'eh.cpp': source }))?.['eh.o'];
     }),
