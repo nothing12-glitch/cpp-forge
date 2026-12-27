@@ -1632,6 +1632,138 @@ body::before {
   border-top: 1px solid var(--line-soft);
 }
 
+/* ---------- the dig ---------- */
+
+.history-list {
+  display: grid;
+  gap: 8px;
+  max-height: 46vh;
+  max-height: 46dvh;
+  overflow: auto;
+}
+
+.history-row {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 10px 14px;
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+}
+
+.history-row:hover {
+  border-color: color-mix(in srgb, var(--mint) 45%, transparent);
+  background: var(--panel-2);
+}
+
+.history-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.hist-chip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--line-soft);
+}
+
+.hist-chip.is-ok {
+  color: var(--mint);
+  border-color: color-mix(in srgb, var(--mint) 40%, transparent);
+}
+
+.hist-chip.is-fail {
+  color: var(--err);
+  border-color: color-mix(in srgb, var(--err) 40%, transparent);
+}
+
+.history-code,
+.history-out {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.history-code {
+  color: var(--text);
+}
+
+.history-out {
+  color: var(--muted);
+}
+
+/* ---------- the toolbelt ---------- */
+
+.tool-list {
+  display: grid;
+  gap: 8px;
+  max-height: 46vh;
+  max-height: 46dvh;
+  overflow: auto;
+  margin-top: 10px;
+}
+
+.tool-card {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 10px 14px;
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+}
+
+.tool-card:hover {
+  border-color: color-mix(in srgb, var(--mint) 45%, transparent);
+  background: var(--panel-2);
+}
+
+.tool-card b {
+  font-size: 13px;
+}
+
+.tool-card em {
+  color: var(--muted);
+  font-style: normal;
+  font-size: 11.5px;
+}
+
+.tool-card pre {
+  margin: 4px 0 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.tool-tag {
+  justify-self: start;
+  padding: 0 6px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
 .view-tabs {
   display: none;
 }

@@ -64,6 +64,13 @@ import { initFiles, type Picked } from './files';
 import { buzz, flash, motionAllowed, play, setSoundEnabled, soundEnabled, spark } from './fx';
 import { initLenses, closeLens } from './lenses';
 import { closeLibrary, initLibrary, isLibraryOpen, openLibrary, type Draft } from './library';
+import {
+  addShard,
+  closeHistory,
+  initHistory,
+  isHistoryOpen,
+  type RunShard,
+} from './history';
 import { initPipeline, closePipeline } from './pipeline';
 import './style.css';
 
@@ -446,10 +453,11 @@ function closeSheets() {
   closeSheet(shortcutsSheet);
   closeSheet(taskSheet);
   closeLibrary();
+  closeHistory();
 }
 
 function anySheetOpen() {
-  return !langGate.hidden || !shortcutsSheet.hidden || !taskSheet.hidden || isLibraryOpen();
+  return !langGate.hidden || !shortcutsSheet.hidden || !taskSheet.hidden || isLibraryOpen() || isHistoryOpen();
 }
 
 /** The chip in the header always says which compiler the current buffer would get. */
@@ -1494,11 +1502,30 @@ function showCaseDiff(task: Task, result: CaseResult, tries: number) {
 }
 
 /**
+ * A finished verdict leaves a shard in the dig: the code, the input, the first breath of output.
+ * Quiet passes are the machine talking to itself and stops answer nothing, so neither is dug up.
+ */
+function rememberShard(state: string, label: string) {
+  if (capturing || (state !== 'ok' && state !== 'fail')) return;
+  addShard({
+    t: Date.now(),
+    state: state === 'ok' ? 'ok' : 'fail',
+    label,
+    task: activeTask?.id ?? null,
+    language: currentLanguage(),
+    code: editorView.state.doc.toString(),
+    stdin: stdinBox.value,
+    out: lastStdout,
+  });
+}
+
+/**
  * Ends a run. The worker survives a normal exit: it fetches the toolchain and the precompiled
  * header in the background, and only a later run can reuse them. Terminating is the only way to
  * stop a busy WebAssembly program, so that is reserved for Stop, timeouts and crashes.
  */
 function endRun(state: string, label: string, killed: boolean) {
+  rememberShard(state, label);
   clearTimeout(runDeadline ?? undefined);
   runDeadline = null;
   if (killed) {
@@ -1807,6 +1834,39 @@ function openPicked(picked: Picked) {
   editorView.focus();
 }
 
+/** Opening a shard lifts the whole scene back: buffer, language, input box and the challenge it belonged to. */
+function restoreShard(shard: RunShard) {
+  haltRunningWork();
+  activeTask = TASKS.find((task) => task.id === shard.task) ?? null;
+  if (activeTask) {
+    taskFlag.hidden = false;
+    taskFlag.innerHTML = '';
+    const label = document.createElement('b');
+    label.textContent = activeTask.title;
+    taskFlag.append(label, document.createTextNode(` — ${activeTask.brief}`));
+  } else {
+    taskFlag.hidden = true;
+  }
+  setLanguage(shard.language);
+  editorView.dispatch({
+    selection: { anchor: 0 },
+    changes: { from: 0, to: editorView.state.doc.length, insert: shard.code },
+  });
+  stdinBox.value = shard.stdin;
+  toggleStdin(Boolean(shard.stdin));
+  clearConsole();
+  hideCaseBoard();
+  hideTaskDiff();
+  forgetRunContext();
+  const when = new Date(shard.t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  writeLine('system', `Dug up the run of ${when} — the same program and the same input. Press Run to repeat it.\n`);
+  updateDocStats();
+  persist();
+  closeHistory();
+  if (narrow.matches) setView('editor');
+  editorView.focus();
+}
+
 function syncSoundButton() {
   soundButton.setAttribute('aria-pressed', String(soundEnabled()));
   soundButton.textContent = soundEnabled() ? 'sound on' : 'sound off';
@@ -1815,6 +1875,7 @@ function syncSoundButton() {
 runButton.addEventListener('click', run);
 stopButton.addEventListener('click', stop);
 initDisplay(skinButton, focusButton);
+initHistory(restoreShard, toast);
 syncSoundButton();
 syncTasksButton(solvedIds().length);
 syncKeepButton();
