@@ -1523,6 +1523,8 @@ function run() {
     openSheet(langGate);
     return;
   }
+  // The flag is the only thing standing between a second Ctrl+Enter and two programs writing one console.
+  busy = true;
   if (narrow.matches) setView('output');
   closePipeline();
   closeLens();
