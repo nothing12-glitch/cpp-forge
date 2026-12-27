@@ -75,6 +75,7 @@ const memoryButton = $<HTMLButtonElement>('memory');
 const closeButton = $<HTMLButtonElement>('lens-close');
 
 let worker: Worker | null = null;
+let busy = false;
 let deadline: number | undefined;
 let mode: 'compare' | 'memory' = 'compare';
 let problem = '';
@@ -91,7 +92,12 @@ function createWorker(): Worker {
   const url = new URL('engine/pipeline-worker.mjs', document.baseURI).href;
   const next = new Worker(url, { type: 'module', name: 'lens' });
   next.addEventListener('message', (event: MessageEvent<LensMessage>) => onMessage(event.data));
-  next.addEventListener('error', (event) => finish(`Worker stopped: ${event.message}`));
+  next.addEventListener('error', (event) => {
+    // A crashed worker stays deaf; the next open has to build a fresh one.
+    if (worker === next) worker = null;
+    next.terminate();
+    finish(`Worker stopped: ${event.message}`);
+  });
   return next;
 }
 
@@ -110,6 +116,8 @@ function setRow(id: string, mutate: (row: HTMLElement) => void) {
 }
 
 function open(next: 'compare' | 'memory') {
+  // Two passes on one worker would interleave their messages into one meaningless panel.
+  if (busy) return;
   closePipeline();
   mode = next;
   problem = '';
@@ -140,11 +148,13 @@ function open(next: 'compare' | 'memory') {
     body.appendChild(row);
   }
   armLimit();
+  busy = true;
   worker ??= createWorker();
   worker.postMessage({ type: next === 'memory' ? 'memscan' : 'compare', ...source() });
 }
 
 function finish(note?: string) {
+  busy = false;
   clearTimeout(deadline);
   noteEl.textContent = note || problem || SETTLED_NOTES[mode];
   for (const row of body.querySelectorAll<HTMLElement>('[data-state="running"],[data-state="waiting"]')) {
@@ -171,9 +181,12 @@ function rescale() {
 }
 
 function onMessage(message: LensMessage) {
+  if (message.type === 'done') return finish();
+  // Every arriving row proves the worker is alive; the limit guards against a stall, not against
+  // four honest links of the ladder taking longer than one of them.
+  armLimit();
   if (message.type === 'level') return onLevel(message);
   if (message.type === 'memory') return onMemory(message);
-  if (message.type === 'done') return finish();
 }
 
 function onLevel(message: LevelMessage) {

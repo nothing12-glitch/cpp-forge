@@ -157,8 +157,12 @@ function exportJson() {
   const link = document.createElement('a');
   link.href = url;
   link.download = 'cpp-forge-sketches.json';
+  // Safari only honours a programmatic click on an anchor that is actually in the document.
+  link.style.display = 'none';
+  document.body.appendChild(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
   notify(`${items.length} sketches written to a file`);
 }
 

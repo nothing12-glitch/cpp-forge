@@ -172,6 +172,9 @@ function createWorker(): Worker {
   });
   w.addEventListener('error', (event) => {
     noteEl.textContent = `Could not start the inspection pass: ${event.message}`;
+    // A worker that threw on load answers nothing ever after — drop it so the next click builds a live one.
+    if (worker === w) worker = null;
+    w.terminate();
     finish();
   });
   return w;

@@ -219,6 +219,7 @@ function sparkAtCaret(update: ViewUpdate) {
 
 function onEditorUpdate(update: ViewUpdate) {
   if (!update.docChanged) return;
+  if (capturing) abortQuietPass();
   updateDocStats();
   scheduleSave();
   if (update.transactions.some((tr) => tr.isUserEvent('input') || tr.isUserEvent('delete'))) {
@@ -630,8 +631,12 @@ function saveFile() {
   const link = document.createElement('a');
   link.href = url;
   link.download = fileName;
+  // Safari only honours a programmatic click on an anchor that is actually in the document.
+  link.style.display = 'none';
+  document.body.appendChild(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
   toast(`wrote ${fileName} to your downloads`);
   play('copy');
 }
@@ -700,7 +705,23 @@ function syncTasksButton(solvedCount: number): void {
   tasksButton.textContent = solvedCount ? `challenges ${solvedCount}/${TASKS.length}` : 'challenges';
 }
 
+/**
+ * A run still burning against a program the visitor has left behind must end before a new buffer is
+ * installed — otherwise its verdict would be judged against whichever challenge is open when it lands.
+ */
+function haltRunningWork(): void {
+  if (!busy) return;
+  abortQuietPass();
+  if (!busy) return;
+  clearTimeout(runDeadline ?? undefined);
+  runDeadline = null;
+  worker?.terminate();
+  worker = null;
+  endRun('idle', 'stopped', false);
+}
+
 function startTask(task: Task) {
+  haltRunningWork();
   activeTask = task;
   closeSheet(taskSheet);
   setLanguage(task.language);
@@ -753,6 +774,12 @@ function createWorker(): Worker {
   w.addEventListener('message', (event: MessageEvent<WorkerMessage>) => onWorkerMessage(event.data));
   w.addEventListener('error', (event) => {
     writeLine('stderr', `Could not start the compiler: ${event.message}\n`);
+    // A dead worker can never answer the quiet checks it was mid-way through; leave no ghost pass
+    // behind, or the next run would feed its output into a capture nobody is reading.
+    pass = null;
+    capturing = false;
+    lastCustomResults = null;
+    renderCustomList();
     endRun('fail', 'failed', true);
   });
   return w;
@@ -1085,6 +1112,24 @@ function forgetRunContext() {
   lastCustomResults = null;
   syncKeepButton();
   renderCustomList();
+}
+
+/**
+ * A quiet check was promised against the program that existed when Run was pressed. If the buffer is
+ * replaced mid-pass — by typing or by opening something — the remaining checks would judge a program
+ * nobody ran, so the pass ends where the change happens.
+ */
+function abortQuietPass(): void {
+  if (!pass) return;
+  pass = null;
+  capturing = false;
+  clearTimeout(runDeadline ?? undefined);
+  runDeadline = null;
+  worker?.terminate();
+  worker = null;
+  writeLine('system', 'The quiet checks end here — the program changed while one was still running.\n');
+  forgetRunContext();
+  endRun('idle', 'stopped', false);
 }
 
 /** While something is pinned the button admits it; otherwise the state hides inside variables. */
@@ -1465,6 +1510,9 @@ function run() {
   closePipeline();
   closeLens();
   clearConsole();
+  // No pass may survive into a fresh run: an old capture would swallow this output whole.
+  pass = null;
+  capturing = false;
   programStarted = false;
   compileStartedAt = performance.now();
   runStartedAt = compileStartedAt;
@@ -1691,6 +1739,7 @@ function renderStdinHistory() {
 }
 
 function loadExample(example: Example) {
+  haltRunningWork();
   activeTask = null;
   taskFlag.hidden = true;
   setLanguage(example.language);
@@ -1708,10 +1757,12 @@ function loadExample(example: Example) {
 
 /** Opening a sketch restores buffer, language and stdin — nothing runs by itself. */
 function openDraft(draft: Draft) {
+  haltRunningWork();
   activeTask = null;
   taskFlag.hidden = true;
   applyState(draft);
   clearConsole();
+  forgetRunContext();
   writeLine('system', 'Sketch loaded — press Run.\n');
   updateDocStats();
   persist();
@@ -1720,6 +1771,7 @@ function openDraft(draft: Draft) {
 
 /** A file from this computer: the buffer becomes it, language comes from its extension, nothing runs. */
 function openPicked(picked: Picked) {
+  haltRunningWork();
   activeTask = null;
   taskFlag.hidden = true;
   setLanguage(picked.language);
